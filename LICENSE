@@ -23,5 +23,4 @@ SOFTWARE.
 ---
 
 Note: Third-party libraries under `third_party/` are governed by their own
-licenses (see `third_party/ads/LICENSE` for Qt-Advanced-Docking-System,
-licensed under LGPL-2.1, and the license headers inside `third_party/dr_libs/`).
+licenses (see the license headers inside `third_party/dr_libs/`).

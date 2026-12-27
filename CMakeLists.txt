@@ -196,11 +196,6 @@ set_target_properties(sonora-ffmpeg-helper PROPERTIES
 )
 add_dependencies(SonoraApp sonora-ffmpeg-helper)
 
-option(SONORA_BUILD_VIZ_EDITOR "Build standalone Sonora Visualizer Studio editor" ON)
-if(SONORA_BUILD_VIZ_EDITOR AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/viz-editor/CMakeLists.txt")
-    add_subdirectory(viz-editor)
-endif()
-
 if(WIN32)
     get_target_property(_qmake_exe Qt6::qmake IMPORTED_LOCATION)
     get_filename_component(_qt_bin_dir "${_qmake_exe}" DIRECTORY)
