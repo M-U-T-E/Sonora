@@ -19,9 +19,13 @@ Adaptive ambient artwork UI, interactive waveform scrubbing, parametric EQ, and 
 
 <img src="docs/media/screenshot.jpg" alt="Sonora Music Player Screenshot" width="100%" />
 
-<p>
-  <a href="docs/media/showcase.mp4"><strong>▶ Watch the Showcase Video (showcase.mp4)</strong></a>
-</p>
+<br />
+
+<a href="docs/media/showcase.mp4">
+  <img src="docs/media/showcase.webp" alt="Sonora Showcase Demo" width="100%" />
+</a>
+
+<p><sub>Animated preview — click to open the full-resolution <a href="docs/media/showcase.mp4">showcase.mp4</a>.</sub></p>
 
 </div>
 
