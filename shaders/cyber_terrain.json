@@ -1,0 +1,14 @@
+{
+  "id": "cyber_terrain",
+  "name": "3D Terrain",
+  "author": "Sonora",
+  "description": "Endless synthwave canyon reacting to the spectrum",
+  "icon": "sunset",
+  "shader": "cyber_terrain.qsb",
+  "params": [
+    { "id": "p0", "label": "Speed",  "min": 0.2, "max": 2.5, "default": 1.0, "step": 0.05 },
+    { "id": "p1", "label": "Height", "min": 0.2, "max": 2.2, "default": 1.0, "step": 0.05 },
+    { "id": "p2", "label": "Grid",   "min": 0.3, "max": 2.4, "default": 1.15, "step": 0.05 },
+    { "id": "p3", "label": "Sun",    "min": 0.12, "max": 0.42, "default": 0.24, "step": 0.01 }
+  ]
+}

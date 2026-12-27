@@ -1,0 +1,14 @@
+{
+  "id": "neon_tunnel",
+  "name": "3D Tunnel",
+  "author": "Sonora",
+  "description": "Raymarched neon corridor pulsing to every beat",
+  "icon": "orbit",
+  "shader": "neon_tunnel.qsb",
+  "params": [
+    { "id": "p0", "label": "Speed", "min": 0.2, "max": 2.5, "default": 1.0, "step": 0.05 },
+    { "id": "p1", "label": "Twist", "min": 0.0, "max": 2.5, "default": 0.9, "step": 0.05 },
+    { "id": "p2", "label": "Glow",  "min": 0.4, "max": 2.2, "default": 1.15, "step": 0.05 },
+    { "id": "p3", "label": "Shape", "min": 0.0, "max": 1.0, "default": 0.15, "step": 0.05 }
+  ]
+}

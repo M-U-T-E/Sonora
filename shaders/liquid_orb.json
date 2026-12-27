@@ -1,0 +1,14 @@
+{
+  "id": "liquid_orb",
+  "name": "3D Liquid Orb",
+  "author": "Sonora",
+  "description": "Iridescent audio-sculpted 3D sphere with corona glow",
+  "icon": "sparkles",
+  "shader": "liquid_orb.qsb",
+  "params": [
+    { "id": "p0", "label": "Ripple", "min": 0.0, "max": 2.0, "default": 1.0, "step": 0.05 },
+    { "id": "p1", "label": "Spin",   "min": 0.0, "max": 2.5, "default": 0.9, "step": 0.05 },
+    { "id": "p2", "label": "Glow",   "min": 0.4, "max": 2.2, "default": 1.1, "step": 0.05 },
+    { "id": "p3", "label": "Zoom",   "min": 1.9, "max": 4.8, "default": 3.0, "step": 0.05 }
+  ]
+}
