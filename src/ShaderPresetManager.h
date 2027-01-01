@@ -22,8 +22,6 @@ class ShaderPresetManager : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
     Q_PROPERTY(QString presetsDir READ presetsDir CONSTANT)
-    Q_PROPERTY(bool liveActive READ liveActive NOTIFY livePreviewChanged)
-    Q_PROPERTY(QVariantMap livePreset READ livePreset NOTIFY livePreviewChanged)
 
 public:
     static constexpr int kFloatBanks = 8;   // uP0..uP7 = 32 live slots
@@ -104,16 +102,6 @@ public:
 
     QVariantList presets() const;
     QString presetsDir() const { return m_userDir; }
-    bool liveActive() const { return m_liveActive; }
-    QVariantMap livePreset() const { return m_livePreset; }
-
-    void applyLivePreview(const QString &qsbPath, const QString &jsonPath,
-                          const QString &name,
-                          const std::array<float, kMaxFloatSlots> &floatSlots,
-                          const std::array<QColor, kColorSlots> &colorSlots);
-    void setLiveState(const std::array<float, kMaxFloatSlots> &floatSlots,
-                      const std::array<QColor, kColorSlots> &colorSlots);
-    void clearLivePreview();
     void refreshPresets();
 
     Q_INVOKABLE QVariantMap presetById(const QString &presetId) const;
@@ -137,13 +125,10 @@ public:
     Q_INVOKABLE bool deletePreset(const QString &presetId);
     Q_INVOKABLE void openPresetsFolder() const;
     Q_INVOKABLE bool copyShaderSpec() const;
-    Q_INVOKABLE bool launchEditor(const QString &presetId = QString()) const;
-    Q_INVOKABLE void stopLivePreview();
 
 signals:
     void presetsChanged();
     void paramsChanged(const QString &presetId);
-    void livePreviewChanged();
 
 private:
     void reload();
@@ -156,14 +141,4 @@ private:
     QString m_userDir;
     QVector<Preset> m_presets;
     QHash<QString, RemixState> m_remixes;
-
-    bool m_liveActive = false;
-    QVariantMap m_livePreset;
-    std::array<float, kMaxFloatSlots> m_liveFloats {};
-    std::array<QColor, kColorSlots> m_liveColors {
-        QColor(QStringLiteral("#8B5CF6")),
-        QColor(QStringLiteral("#22D3EE")),
-        QColor(QStringLiteral("#F472B6")),
-        QColor(QStringLiteral("#070812"))
-    };
 };

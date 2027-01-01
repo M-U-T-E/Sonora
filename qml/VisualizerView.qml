@@ -21,10 +21,8 @@ Item {
 
     readonly property int currentMode: Math.max(0, Math.min(view.modes.length - 1, appSettings.visualizerMode))
     readonly property var shaderPresets: shaderPresetManager.presets
-    readonly property bool liveMode: shaderPresetManager.liveActive
-    readonly property bool shaderSelected: view.liveMode || appSettings.visualizerShaderId.length > 0
+    readonly property bool shaderSelected: appSettings.visualizerShaderId.length > 0
     readonly property var activeShader: {
-        if (view.liveMode) return shaderPresetManager.livePreset
         if (!appSettings.visualizerShaderId.length) return null
         var list = view.shaderPresets
         for (var i = 0; i < list.length; ++i) {
@@ -35,8 +33,7 @@ Item {
     readonly property bool shaderRunning: view.activeShader !== null && appSettings.activeHardwareAcceleration
     readonly property bool shaderNeedsGpu: view.activeShader !== null && !appSettings.activeHardwareAcceleration
 
-    // Only show parameters explicitly marked "exposed": true so Sonora stays clean.
-    // All remaining controls live inside Sonora Visualizer Studio!
+    // Only show parameters marked "exposed": true (or unset) to keep the panel clean.
     readonly property var exposedCounts: {
         if (!view.activeShader || !view.activeShader.params) return { exposed: 0, total: 0 }
         var exp = 0
@@ -137,7 +134,6 @@ Item {
         if (url.toString().length === 0) return
         var id = shaderPresetManager.importPresetFromUrl(url)
         if (id.length > 0) {
-            shaderPresetManager.stopLivePreview()
             appSettings.visualizerShaderId = id
             view.showKnobs = true
             view.flashHint("Shader preset imported")
@@ -221,7 +217,6 @@ Item {
                     variant: "ghost"
                     compact: true
                     onClicked: {
-                        shaderPresetManager.stopLivePreview()
                         appSettings.visualizerShaderId = ""
                     }
                 }
@@ -341,9 +336,8 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
-                        text: view.liveMode ? "LIVE STUDIO · GPU"
-                                            : (view.shaderRunning ? "QSB SHADER · GPU"
-                                                                  : (spectrumAnalyzer.realFftActive ? "REAL FFT ENGINE" : "WAVE ENGINE"))
+                        text: view.shaderRunning ? "QSB SHADER · GPU"
+                                                 : (spectrumAnalyzer.realFftActive ? "REAL FFT ENGINE" : "WAVE ENGINE")
                         color: Theme.textSecondary
                         font.pixelSize: 9
                         font.bold: true
@@ -461,7 +455,6 @@ Item {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                shaderPresetManager.stopLivePreview()
                                 appSettings.visualizerShaderId = ""
                                 appSettings.visualizerMode = index
                             }
@@ -524,7 +517,6 @@ Item {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                shaderPresetManager.stopLivePreview()
                                 appSettings.visualizerShaderId = modelData.id
                                 view.showKnobs = true
                             }
@@ -533,7 +525,7 @@ Item {
                 }
             }
 
-            // Clean curated quick controls (ONLY parameters marked exposed in Studio!)
+            // Quick controls for parameters exposed by the active preset
             Rectangle {
                 visible: view.activeShader !== null && view.showKnobs
                 Layout.fillWidth: true
@@ -557,11 +549,9 @@ Item {
                         Text {
                             text: {
                                 if (!view.activeShader) return ""
-                                var hidden = view.exposedCounts.total - view.exposedCounts.exposed
                                 if (view.exposedCounts.exposed === 0)
-                                    return view.activeShader.name + "  ·  all controls in Studio"
-                                return view.activeShader.name + "  ·  " + view.exposedCounts.exposed + " quick controls"
-                                       + (hidden > 0 ? ("  (" + hidden + " more in Studio)") : "")
+                                    return view.activeShader.name
+                                return view.activeShader.name + "  ·  " + view.exposedCounts.exposed + " controls"
                             }
                             color: Theme.textPrimary
                             font.pixelSize: 11
@@ -575,19 +565,7 @@ Item {
                         }
                         Item { Layout.fillWidth: true }
                         PillButton {
-                            visible: view.activeShader !== null && !view.liveMode
-                            text: "Edit in Studio"
-                            icon: "edit"
-                            compact: true
-                            variant: "primary"
-                            onClicked: {
-                                if (!shaderPresetManager.launchEditor(view.activeShader.id)) {
-                                    view.flashHint("sonora-viz-editor not found")
-                                }
-                            }
-                        }
-                        PillButton {
-                            visible: view.activeShader !== null && !view.liveMode
+                            visible: view.activeShader !== null
                             text: "Reset"
                             compact: true
                             variant: "ghost"
@@ -597,7 +575,7 @@ Item {
                             }
                         }
                         PillButton {
-                            visible: view.activeShader !== null && !view.activeShader.builtin && !view.liveMode
+                            visible: view.activeShader !== null && !view.activeShader.builtin
                             text: "Delete"
                             icon: "trash"
                             compact: true
@@ -849,7 +827,7 @@ Item {
                 }
             }
 
-            // Tuning controls + Studio actions
+            // Tuning controls + preset actions
             Flow {
                 id: tuningFlow
                 Layout.fillWidth: true
@@ -935,18 +913,6 @@ Item {
                         compact: true
                         variant: "ghost"
                         onClicked: view.showKnobs = !view.showKnobs
-                    }
-                    PillButton {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: vizLiveServer.editorConnected ? "Studio Connected" : "Open Studio"
-                        icon: "sparkles"
-                        variant: vizLiveServer.editorConnected ? "primary" : "solid"
-                        compact: true
-                        onClicked: {
-                            if (!shaderPresetManager.launchEditor(view.activeShader ? view.activeShader.id : "")) {
-                                view.flashHint("sonora-viz-editor not found next to SonoraApp")
-                            }
-                        }
                     }
                     PillButton {
                         anchors.verticalCenter: parent.verticalCenter

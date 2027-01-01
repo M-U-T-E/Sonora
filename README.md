@@ -60,7 +60,7 @@ Adaptive ambient artwork UI, interactive waveform scrubbing, parametric EQ, and 
 
 - **CMake** 3.21+
 - **C++20** compiler (MinGW-w64 GCC, MSVC, or Clang)
-- **Qt 6.5+** with modules: `Core`, `Gui`, `Network`, `Qml`, `Quick`, `QuickControls2`, `Multimedia`, `Sql`, `Svg`
+- **Qt 6.5+** with modules: `Core`, `Gui`, `Qml`, `Quick`, `QuickControls2`, `Multimedia`, `Sql`, `Svg`
 - **Ninja** (recommended)
 
 ### Configure & Build

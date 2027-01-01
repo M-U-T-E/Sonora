@@ -48,16 +48,6 @@ layout(std140, binding = 0) uniform buf {
 };
 ```
 
-## Auto-Generated UI via `@param` Comments (Studio & SonoraApp!)
-Add `@param` lines anywhere in your `.frag` file — **Sonora Visualizer Studio** automatically parses them and builds sliders, toggles, dropdowns, and color pickers (no manual JSON editing needed):
-
-```glsl
-// @param float  speed      "Speed"        0.2 3.0 1.0 0.05  "Scene"    slot=0
-// @param bool   rgbSplit   "RGB Split"    0                 "Effects"  slot=4
-// @param choice shape      "Shape"        "Circle|Square|Hex" 0 "Scene" slot=5
-// @param color  primary    "Primary Glow" #8B5CF6           "Colors"   slot=0
-```
-
 ## Portability Rules
 - Avoid dynamic array indexing (`arr[i]`), bitwise operators, and `uint`.
 - Use constant loop upper bounds and output `fragColor = vec4(col * qt_Opacity, qt_Opacity);`.
@@ -67,8 +57,7 @@ Add `@param` lines anywhere in your `.frag` file — **Sonora Visualizer Studio*
 Presets may bundle arbitrary files under `assets/` and declare them in `assets[]` in `preset.json`:
 - **Images (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.webp`)** bind to `layout(binding = 1) uniform sampler2D uTex0;` and `layout(binding = 2) uniform sampler2D uTex1;`.
 - **3D Models (`.obj`, uncompressed `.glb`, `.stl`)** render natively as a zero-dependency audio-reactive Scene Graph overlay configured by `modelConfig` (`renderMode`: `"hologram" | "solid" | "wireframe" | "points"`, `scale`, `spinSpeed`, `audioPulse`, `posX`, `posY`, `tiltX`, `opacity`, `primaryColor`, `secondaryColor`).
-- **Custom File Properties** use `{ "type": "file", "fileKind": "image" | "model" | "any", "slot": 0, "default": "assets/file.ext", "exposed": true }` so users can swap files directly inside Sonora's quick dock when exposed.
-- Saving a project in **Sonora // FX Studio** writes a self-contained **`.sonoraviz` ZIP archive** containing `project.json` (`schemaVersion: 1`), `shaders/`, `assets/`, `assets/masks/`, and `thumbnail.png`.
+- **Custom File Properties** use `{ "type": "file", "fileKind": "image" | "model" | "any", "slot": 0, "default": "assets/file.ext", "exposed": true }` so users can swap files directly inside Sonora when exposed.
 
 ## `preset.json` Schema (v2 — backward compatible with v1)
 ```json

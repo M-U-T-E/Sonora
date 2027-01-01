@@ -24,7 +24,6 @@
 #include "SystemTrayManager.h"
 #include "TrackModel.h"
 #include "VisualizerItem.h"
-#include "VizLiveServer.h"
 #include "WaveformAnalyzer.h"
 #include "WaveformSeekBarItem.h"
 
@@ -140,7 +139,6 @@ int main(int argc, char *argv[]) {
     MediaKeysFilter mediaKeys;
     NativeDialogs nativeDialogs;
     ShaderPresetManager shaderPresetManager;
-    VizLiveServer vizLiveServer(&shaderPresetManager, &analyzer, &settings);
     SystemTrayManager trayManager;
 
     app.installNativeEventFilter(&mediaKeys);
@@ -177,7 +175,6 @@ int main(int argc, char *argv[]) {
 
     auto syncTray = [&]() {
         trayManager.updateNowPlaying(audioEngine.currentTitle(), audioEngine.currentArtist(), audioEngine.isPlaying());
-        vizLiveServer.updateNowPlayingMeta(audioEngine.currentTitle(), audioEngine.currentArtist(), audioEngine.isPlaying());
     };
     QObject::connect(&audioEngine, &AudioEngine::currentTrackChanged, &trayManager, syncTray);
     QObject::connect(&audioEngine, &AudioEngine::playbackStateChanged, &trayManager, syncTray);
@@ -227,7 +224,6 @@ int main(int argc, char *argv[]) {
     ctx->setContextProperty("mediaKeys", &mediaKeys);
     ctx->setContextProperty("nativeDialogs", &nativeDialogs);
     ctx->setContextProperty("shaderPresetManager", &shaderPresetManager);
-    ctx->setContextProperty("vizLiveServer", &vizLiveServer);
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);

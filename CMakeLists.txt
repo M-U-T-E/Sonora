@@ -8,7 +8,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 6.5 REQUIRED COMPONENTS
     Core
     Gui
-    Network
     Qml
     Quick
     QuickControls2
@@ -51,8 +50,6 @@ qt_add_executable(SonoraApp
     src/ShaderPresetManager.cpp
     src/Model3DItem.h
     src/Model3DItem.cpp
-    src/VizLiveServer.h
-    src/VizLiveServer.cpp
     src/LibraryScanner.h
     src/LibraryScanner.cpp
     src/AudioEngine.h
@@ -160,7 +157,6 @@ target_include_directories(SonoraApp PRIVATE src)
 target_link_libraries(SonoraApp PRIVATE
     Qt6::Core
     Qt6::Gui
-    Qt6::Network
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2

@@ -82,9 +82,6 @@ Item {
         function onPresetsChanged() {
             root.refreshParams()
         }
-        function onLivePreviewChanged() {
-            if (root.presetId === "_live_preview") root.refreshParams()
-        }
     }
 
     FrameAnimation {

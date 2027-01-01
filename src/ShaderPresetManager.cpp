@@ -10,7 +10,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
 #include <QStandardPaths>
 #include <algorithm>
 #include <cmath>
@@ -182,7 +181,6 @@ QUrl resolveAssetUrl(const QString &baseDir, const QString &relOrAbs) {
 
 ShaderPresetManager::ShaderPresetManager(QObject *parent)
     : QObject(parent) {
-    m_liveFloats.fill(1.0f);
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     m_userDir = QDir(dataDir).filePath(QStringLiteral("visualizers"));
     QDir().mkpath(m_userDir);
@@ -381,7 +379,6 @@ QVariantMap ShaderPresetManager::toVariantMap(const Preset &p) const {
         { QStringLiteral("icon"), p.icon },
         { QStringLiteral("qsbUrl"), p.qsbUrl },
         { QStringLiteral("builtin"), p.builtin },
-        { QStringLiteral("live"), false },
         { QStringLiteral("params"), paramList }
     };
 }
@@ -394,7 +391,6 @@ QVariantList ShaderPresetManager::presets() const {
 }
 
 QVariantMap ShaderPresetManager::presetById(const QString &presetId) const {
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) return m_livePreset;
     if (const Preset *p = findPreset(presetId)) return toVariantMap(*p);
     return {};
 }
@@ -402,10 +398,6 @@ QVariantMap ShaderPresetManager::presetById(const QString &presetId) const {
 QVector4D ShaderPresetManager::paramBank(const QString &presetId, int bankIndex) const {
     if (bankIndex < 0 || bankIndex >= kFloatBanks) return QVector4D(0, 0, 0, 0);
     const int base = bankIndex * 4;
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        return QVector4D(m_liveFloats[base], m_liveFloats[base + 1],
-                         m_liveFloats[base + 2], m_liveFloats[base + 3]);
-    }
     std::array<float, 4> out { 0.0f, 0.0f, 0.0f, 0.0f };
     if (bankIndex == 0) out = { 1.0f, 1.0f, 1.0f, 1.0f }; // sensible v1 default
     if (const Preset *p = findPreset(presetId)) {
@@ -456,26 +448,6 @@ QVector4D ShaderPresetManager::modulatedParamBank(const QString &presetId, int b
         return std::clamp(val + delta, minV, maxV);
     };
 
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        const QVariantList list = m_livePreset.value(QStringLiteral("params")).toList();
-        const double lfoRate = m_livePreset.value(QStringLiteral("lfoRate"), 1.2).toDouble();
-        const QString lfoShape = m_livePreset.value(QStringLiteral("lfoShape"), QStringLiteral("sine")).toString();
-        const double sens = m_livePreset.value(QStringLiteral("audioSens"), 1.0).toDouble();
-        for (const QVariant &v : list) {
-            const QVariantMap m = v.toMap();
-            const QString t = m.value(QStringLiteral("type")).toString();
-            const int slot = m.value(QStringLiteral("slot")).toInt();
-            if (t != QLatin1String("float") || slot < baseSlot || slot >= baseSlot + 4) continue;
-            const QString mod = m.value(QStringLiteral("mod")).toString();
-            if (mod == QLatin1String("none") || mod.isEmpty()) continue;
-            out[slot - baseSlot] = static_cast<float>(applyMod(
-                out[slot - baseSlot], m.value(QStringLiteral("min")).toDouble(),
-                m.value(QStringLiteral("max")).toDouble(), mod,
-                m.value(QStringLiteral("modAmount"), 0.5).toDouble(), lfoRate, lfoShape, sens));
-        }
-        return QVector4D(out[0], out[1], out[2], out[3]);
-    }
-
     if (const Preset *p = findPreset(presetId)) {
         for (const ParamDef &d : p->params) {
             if (d.type != QLatin1String("float") || d.slot < baseSlot || d.slot >= baseSlot + 4) continue;
@@ -489,14 +461,6 @@ QVector4D ShaderPresetManager::modulatedParamBank(const QString &presetId, int b
 }
 
 bool ShaderPresetManager::presetHasModulation(const QString &presetId) const {
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        const QVariantList list = m_livePreset.value(QStringLiteral("params")).toList();
-        for (const QVariant &v : list) {
-            const QString m = v.toMap().value(QStringLiteral("mod")).toString();
-            if (!m.isEmpty() && m != QLatin1String("none")) return true;
-        }
-        return false;
-    }
     if (const Preset *p = findPreset(presetId)) {
         for (const ParamDef &d : p->params) {
             if (!d.mod.isEmpty() && d.mod != QLatin1String("none")) return true;
@@ -507,9 +471,6 @@ bool ShaderPresetManager::presetHasModulation(const QString &presetId) const {
 
 QColor ShaderPresetManager::colorSlot(const QString &presetId, int slotIndex) const {
     if (slotIndex < 0 || slotIndex >= kColorSlots) return QColor(QStringLiteral("#8B5CF6"));
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        return m_liveColors[slotIndex];
-    }
     if (const Preset *p = findPreset(presetId)) {
         const auto remixIt = m_remixes.constFind(p->id);
         for (const ParamDef &d : p->params) {
@@ -528,27 +489,6 @@ QColor ShaderPresetManager::colorSlot(const QString &presetId, int slotIndex) co
 }
 
 QUrl ShaderPresetManager::textureSlotUrl(const QString &presetId, int slotIndex) const {
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        const QString srcDir = m_livePreset.value(QStringLiteral("sourceDir")).toString();
-        for (const QVariant &v : m_livePreset.value(QStringLiteral("params")).toList()) {
-            const QVariantMap m = v.toMap();
-            if (m.value(QStringLiteral("type")).toString() == QLatin1String("file")
-                && m.value(QStringLiteral("fileKind")).toString() == QLatin1String("image")
-                && m.value(QStringLiteral("slot")).toInt() == slotIndex) {
-                const QUrl u = resolveAssetUrl(srcDir, m.value(QStringLiteral("filePath")).toString());
-                if (!u.isEmpty()) return u;
-            }
-        }
-        for (const QVariant &v : m_livePreset.value(QStringLiteral("assets")).toList()) {
-            const QVariantMap m = v.toMap();
-            if (m.value(QStringLiteral("kind")).toString() == QLatin1String("image")
-                && m.value(QStringLiteral("slot")).toInt() == slotIndex) {
-                const QUrl u = resolveAssetUrl(srcDir, m.value(QStringLiteral("file")).toString());
-                if (!u.isEmpty()) return u;
-            }
-        }
-        return {};
-    }
     const Preset *p = findPreset(presetId);
     if (!p) return {};
     const auto remixIt = m_remixes.constFind(p->id);
@@ -570,25 +510,6 @@ QUrl ShaderPresetManager::textureSlotUrl(const QString &presetId, int slotIndex)
 }
 
 QUrl ShaderPresetManager::activeModelUrl(const QString &presetId) const {
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        const QString srcDir = m_livePreset.value(QStringLiteral("sourceDir")).toString();
-        for (const QVariant &v : m_livePreset.value(QStringLiteral("params")).toList()) {
-            const QVariantMap m = v.toMap();
-            if (m.value(QStringLiteral("type")).toString() == QLatin1String("file")
-                && m.value(QStringLiteral("fileKind")).toString() == QLatin1String("model")) {
-                const QUrl u = resolveAssetUrl(srcDir, m.value(QStringLiteral("filePath")).toString());
-                if (!u.isEmpty()) return u;
-            }
-        }
-        for (const QVariant &v : m_livePreset.value(QStringLiteral("assets")).toList()) {
-            const QVariantMap m = v.toMap();
-            if (m.value(QStringLiteral("kind")).toString() == QLatin1String("model")) {
-                const QUrl u = resolveAssetUrl(srcDir, m.value(QStringLiteral("file")).toString());
-                if (!u.isEmpty()) return u;
-            }
-        }
-        return {};
-    }
     const Preset *p = findPreset(presetId);
     if (!p) return {};
     const auto remixIt = m_remixes.constFind(p->id);
@@ -610,30 +531,12 @@ QUrl ShaderPresetManager::activeModelUrl(const QString &presetId) const {
 }
 
 QVariantMap ShaderPresetManager::modelConfig(const QString &presetId) const {
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        const QVariantMap mc = m_livePreset.value(QStringLiteral("modelConfig")).toMap();
-        if (!mc.isEmpty()) return mc;
-    }
     if (const Preset *p = findPreset(presetId)) return modelConfigToMap(p->modelConfig);
     return modelConfigToMap(ModelConfig{});
 }
 
 void ShaderPresetManager::setFileParamValue(const QString &presetId, const QString &paramId, const QUrl &fileUrl) {
     const QString local = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        QVariantList list = m_livePreset.value(QStringLiteral("params")).toList();
-        for (int i = 0; i < list.size(); ++i) {
-            QVariantMap m = list[i].toMap();
-            if (m.value(QStringLiteral("id")).toString() == paramId) {
-                m.insert(QStringLiteral("filePath"), local);
-                list[i] = m;
-                m_livePreset.insert(QStringLiteral("params"), list);
-                emit paramsChanged(presetId);
-                return;
-            }
-        }
-        return;
-    }
     const Preset *p = findPreset(presetId);
     if (!p) return;
     for (const ParamDef &d : p->params) {
@@ -647,20 +550,6 @@ void ShaderPresetManager::setFileParamValue(const QString &presetId, const QStri
 }
 
 void ShaderPresetManager::setParamValue(const QString &presetId, const QString &paramId, double value) {
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        const QVariantList list = m_livePreset.value(QStringLiteral("params")).toList();
-        for (const QVariant &v : list) {
-            const QVariantMap m = v.toMap();
-            if (m.value(QStringLiteral("id")).toString() == paramId) {
-                const int slot = std::clamp(m.value(QStringLiteral("slot")).toInt(), 0, kMaxFloatSlots - 1);
-                m_liveFloats[slot] = static_cast<float>(std::clamp(value, m.value(QStringLiteral("min")).toDouble(),
-                                                                   m.value(QStringLiteral("max")).toDouble()));
-                emit paramsChanged(presetId);
-                return;
-            }
-        }
-        return;
-    }
     const Preset *p = findPreset(presetId);
     if (!p) return;
     for (const ParamDef &d : p->params) {
@@ -675,20 +564,6 @@ void ShaderPresetManager::setParamValue(const QString &presetId, const QString &
 void ShaderPresetManager::setParamXY(const QString &presetId, const QString &paramId, double x, double y) {
     const double cx = std::clamp(x, -1.0, 1.0);
     const double cy = std::clamp(y, -1.0, 1.0);
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        const QVariantList list = m_livePreset.value(QStringLiteral("params")).toList();
-        for (const QVariant &v : list) {
-            const QVariantMap m = v.toMap();
-            if (m.value(QStringLiteral("id")).toString() == paramId) {
-                const int slot = std::clamp(m.value(QStringLiteral("slot")).toInt(), 0, kMaxFloatSlots - 2);
-                m_liveFloats[slot] = static_cast<float>(cx);
-                m_liveFloats[slot + 1] = static_cast<float>(cy);
-                emit paramsChanged(presetId);
-                return;
-            }
-        }
-        return;
-    }
     const Preset *p = findPreset(presetId);
     if (!p) return;
     for (const ParamDef &d : p->params) {
@@ -705,19 +580,6 @@ void ShaderPresetManager::setColorValue(const QString &presetId, const QString &
     const QColor c(hex);
     if (!c.isValid()) return;
     const QString norm = c.name(QColor::HexRgb);
-    if (presetId == QLatin1String("_live_preview") && m_liveActive) {
-        const QVariantList list = m_livePreset.value(QStringLiteral("params")).toList();
-        for (const QVariant &v : list) {
-            const QVariantMap m = v.toMap();
-            if (m.value(QStringLiteral("id")).toString() == paramId) {
-                const int slot = std::clamp(m.value(QStringLiteral("slot")).toInt(), 0, kColorSlots - 1);
-                m_liveColors[slot] = c;
-                emit paramsChanged(presetId);
-                return;
-            }
-        }
-        return;
-    }
     const Preset *p = findPreset(presetId);
     if (!p) return;
     for (const ParamDef &d : p->params) {
@@ -881,144 +743,6 @@ bool ShaderPresetManager::copyShaderSpec() const {
     return false;
 }
 
-void ShaderPresetManager::applyLivePreview(const QString &qsbPath, const QString &jsonPath,
-                                           const QString &name,
-                                           const std::array<float, kMaxFloatSlots> &floatSlots,
-                                           const std::array<QColor, kColorSlots> &colorSlots) {
-    if (!QFileInfo::exists(qsbPath)) return;
-
-    m_liveFloats = floatSlots;
-    m_liveColors = colorSlots;
-
-    QVariantList paramList;
-    QVariantList assetList;
-    QVariantMap modelCfgMap = modelConfigToMap(ModelConfig{});
-    QString srcDir;
-    QString desc = QStringLiteral("Live preview from Sonora Visualizer Studio");
-    QString icon = QStringLiteral("sparkles");
-    QString author = QStringLiteral("Studio Live");
-    double lfoRate = 1.2;
-    QString lfoShape = QStringLiteral("sine");
-    double audioSens = 1.0;
-
-    if (!jsonPath.isEmpty() && QFileInfo::exists(jsonPath)) {
-        srcDir = QFileInfo(jsonPath).absolutePath();
-        QFile f(jsonPath);
-        if (f.open(QIODevice::ReadOnly)) {
-            const QJsonObject obj = QJsonDocument::fromJson(f.readAll()).object();
-            desc = obj.value(QStringLiteral("description")).toString(desc);
-            icon = obj.value(QStringLiteral("icon")).toString(icon);
-            author = obj.value(QStringLiteral("author")).toString(author);
-            modelCfgMap = modelConfigToMap(parseModelConfig(obj.value(QStringLiteral("modelConfig")).toObject()));
-            for (const AssetDef &a : parseAssetsArray(obj.value(QStringLiteral("assets")).toArray())) {
-                assetList.append(QVariantMap{
-                    { QStringLiteral("id"), a.id },
-                    { QStringLiteral("name"), a.name },
-                    { QStringLiteral("file"), a.file },
-                    { QStringLiteral("kind"), a.kind },
-                    { QStringLiteral("slot"), a.slot },
-                    { QStringLiteral("size"), a.size },
-                    { QStringLiteral("exposed"), a.exposed }
-                });
-            }
-            const QJsonObject mc = obj.value(QStringLiteral("modConfig")).toObject();
-            if (!mc.isEmpty()) {
-                lfoRate = mc.value(QStringLiteral("lfoRate")).toDouble(1.2);
-                lfoShape = mc.value(QStringLiteral("lfoShape")).toString(QStringLiteral("sine"));
-                audioSens = mc.value(QStringLiteral("audioSens")).toDouble(1.0);
-            }
-            const auto defs = parseParamsArray(obj.value(QStringLiteral("params")).toArray(),
-                                               obj.value(QStringLiteral("version")).toInt(2));
-            for (const ParamDef &d : defs) {
-                const double val = (d.type == QLatin1String("color") || d.type == QLatin1String("file"))
-                    ? 0.0
-                    : static_cast<double>(m_liveFloats[d.slot]);
-                const double valY = (d.type == QLatin1String("xy") && d.slot + 1 < kMaxFloatSlots)
-                    ? static_cast<double>(m_liveFloats[d.slot + 1])
-                    : 0.0;
-                const QString col = (d.type == QLatin1String("color"))
-                    ? m_liveColors[d.slot].name(QColor::HexRgb)
-                    : d.defaultColor;
-                paramList.append(QVariantMap{
-                    { QStringLiteral("id"), d.id },
-                    { QStringLiteral("type"), d.type },
-                    { QStringLiteral("label"), d.label },
-                    { QStringLiteral("group"), d.group },
-                    { QStringLiteral("slot"), d.slot },
-                    { QStringLiteral("exposed"), d.exposed },
-                    { QStringLiteral("mod"), d.mod },
-                    { QStringLiteral("modAmount"), d.modAmount },
-                    { QStringLiteral("min"), d.minVal },
-                    { QStringLiteral("max"), d.maxVal },
-                    { QStringLiteral("defaultValue"), d.defaultVal },
-                    { QStringLiteral("value"), val },
-                    { QStringLiteral("valueY"), valY },
-                    { QStringLiteral("step"), d.step },
-                    { QStringLiteral("options"), d.options },
-                    { QStringLiteral("defaultColor"), d.defaultColor },
-                    { QStringLiteral("color"), col },
-                    { QStringLiteral("fileKind"), d.fileKind },
-                    { QStringLiteral("filePath"), d.defaultFile }
-                });
-            }
-        }
-    }
-
-    m_livePreset = QVariantMap{
-        { QStringLiteral("id"), QStringLiteral("_live_preview") },
-        { QStringLiteral("name"), name },
-        { QStringLiteral("author"), author },
-        { QStringLiteral("description"), desc },
-        { QStringLiteral("icon"), icon },
-        { QStringLiteral("qsbUrl"), QUrl::fromLocalFile(qsbPath).toString() },
-        { QStringLiteral("sourceDir"), srcDir },
-        { QStringLiteral("builtin"), true },
-        { QStringLiteral("live"), true },
-        { QStringLiteral("lfoRate"), lfoRate },
-        { QStringLiteral("lfoShape"), lfoShape },
-        { QStringLiteral("audioSens"), audioSens },
-        { QStringLiteral("modelConfig"), modelCfgMap },
-        { QStringLiteral("assets"), assetList },
-        { QStringLiteral("params"), paramList }
-    };
-    m_liveActive = true;
-    emit livePreviewChanged();
-    emit paramsChanged(QStringLiteral("_live_preview"));
-}
-
-void ShaderPresetManager::setLiveState(const std::array<float, kMaxFloatSlots> &floatSlots,
-                                       const std::array<QColor, kColorSlots> &colorSlots) {
-    m_liveFloats = floatSlots;
-    m_liveColors = colorSlots;
-    if (m_liveActive) emit paramsChanged(QStringLiteral("_live_preview"));
-}
-
-void ShaderPresetManager::clearLivePreview() {
-    if (!m_liveActive) return;
-    m_liveActive = false;
-    m_livePreset.clear();
-    emit livePreviewChanged();
-}
-
 void ShaderPresetManager::refreshPresets() {
     reload();
-}
-
-void ShaderPresetManager::stopLivePreview() {
-    clearLivePreview();
-}
-
-bool ShaderPresetManager::launchEditor(const QString &presetId) const {
-    const QString appDir = QCoreApplication::applicationDirPath();
-#ifdef Q_OS_WIN
-    const QString exe = QDir(appDir).filePath(QStringLiteral("sonora-viz-editor.exe"));
-#else
-    const QString exe = QDir(appDir).filePath(QStringLiteral("sonora-viz-editor"));
-#endif
-    if (!QFileInfo::exists(exe)) return false;
-    QStringList args;
-    if (!presetId.isEmpty() && presetId != QLatin1String("_live_preview")) {
-        args << QStringLiteral("--preset") << presetId;
-    }
-    return QProcess::startDetached(exe, args, appDir);
 }

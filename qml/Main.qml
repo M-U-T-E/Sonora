@@ -86,13 +86,6 @@ ApplicationWindow {
         }
     }
 
-    Connections {
-        target: vizLiveServer
-        function onLivePreviewRequested() {
-            if (root.pageIndex !== 1) root.switchSection("visualizer")
-        }
-    }
-
     // ---- Functions ---------------------------------------------------------
     function showToast(message, icon) {
         toastHost.show(message, icon || "check")
