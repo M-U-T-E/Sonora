@@ -83,14 +83,17 @@ jobs:
           Copy-Item 'README.md' $distDir
 
           $windeployqt = Join-Path $env:QT_ROOT_DIR 'bin/windeployqt.exe'
+          $sonoraExe = Join-Path $distDir 'SonoraApp.exe'
+          Write-Output "Running windeployqt on $sonoraExe"
           & $windeployqt `
-            --qmldir 'qml' `
-            --no-translations `
-            --no-pdf `
-            --no-ffmpeg `
-            --exclude-plugins qpdf,qgif,qico,qsvg `
-            (Join-Path $distDir 'SonoraApp.exe')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            '--qmldir' (Join-Path $PWD 'qml') `
+            '--no-translations' `
+            '--no-ffmpeg' `
+            '--exclude-plugins' 'qpdf,qgif,qico,qsvg' `
+            $sonoraExe
+          if ($LASTEXITCODE -ne 0) {
+            throw "windeployqt failed with exit code $LASTEXITCODE"
+          }
 
           # Trim unused runtime DLLs and QML modules to keep the bundle lean.
           $removeFiles = @(
