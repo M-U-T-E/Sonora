@@ -99,14 +99,17 @@ int main(int argc, char *argv[]) {
     if (!instanceGuard.acquired) return 0;
 #endif
 
+#ifdef Q_OS_WIN
     // Use native Windows WASAPI/Media backend inside SonoraApp so FFmpeg DLLs
     // (~25+ MB on disk, larger in RAM) are never mapped into the main process.
     // Extended formats run strictly in the disposable sonora-ffmpeg-helper.exe.
     qputenv("QT_MEDIA_BACKEND", "windows");
+#endif
 
     QGuiApplication app(argc, argv);
     app.setOrganizationName("SonoraAudio");
     app.setApplicationName("Sonora");
+    app.setApplicationVersion(QStringLiteral("1.0.0"));
     app.setWindowIcon(SystemTrayManager::createAppIcon());
     app.setQuitOnLastWindowClosed(false);
 

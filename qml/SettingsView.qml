@@ -981,7 +981,7 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 2
                                 Text {
-                                    text: "Sonora 0.7"
+                                    text: "Sonora 1.0"
                                     color: Theme.textPrimary
                                     font.pixelSize: 15
                                     font.bold: true

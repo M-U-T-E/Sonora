@@ -1,0 +1,173 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Windows x64 (Qt 6.8.3 MinGW)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ninja
+        uses: seanmiddleditch/gha-setup-ninja@v4
+
+      - name: Install Qt 6.8.3 (MinGW 13.1)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          target: 'desktop'
+          arch: 'win64_mingw'
+          modules: 'qtmultimedia qtshadertools'
+          tools: 'tools_mingw1310,qt.tools.win64_mingw1310'
+          setup-python: 'true'
+
+      - name: Verify toolchain in PATH
+        shell: pwsh
+        run: |
+          if (-not (Get-Command g++ -ErrorAction SilentlyContinue)) {
+            $mingw = Get-ChildItem -Path $env:GITHUB_WORKSPACE, 'C:\Qt', 'D:\a' -Filter 'g++.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($mingw) {
+              $mingw.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
+              $env:PATH = "$($mingw.DirectoryName);$env:PATH"
+            }
+          }
+          g++ --version
+          cmake --version
+          ninja --version
+
+      - name: Re-bake portable .qsb shaders
+        shell: pwsh
+        run: |
+          $qsb = Join-Path $env:QT_ROOT_DIR 'bin/qsb.exe'
+          if (-not (Test-Path $qsb)) { throw "qsb.exe not found at $qsb" }
+          foreach ($frag in @('neon_tunnel', 'liquid_orb', 'cyber_terrain')) {
+            & $qsb --qt6 -o "shaders/$frag.qsb" "shaders/$frag.frag"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to bake shaders/$frag.frag" }
+          }
+
+      - name: Configure CMake (Release)
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build SonoraApp and FFmpeg helper
+        shell: pwsh
+        run: |
+          cmake --build build --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package trimmed portable Windows bundle
+        shell: pwsh
+        run: |
+          $ver = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'v1.0.0-dev' }
+          $pkgName = "Sonora-$ver-windows-x64"
+          $distDir = Join-Path $PWD "dist/$pkgName"
+          New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+
+          Copy-Item 'build/SonoraApp.exe' $distDir
+          Copy-Item 'build/sonora-ffmpeg-helper.exe' $distDir
+          Copy-Item 'LICENSE' $distDir
+          Copy-Item 'README.md' $distDir
+
+          $windeployqt = Join-Path $env:QT_ROOT_DIR 'bin/windeployqt.exe'
+          & $windeployqt `
+            --qmldir 'qml' `
+            --no-translations `
+            --no-pdf `
+            --no-ffmpeg `
+            --exclude-plugins qpdf,qgif,qico,qsvg `
+            (Join-Path $distDir 'SonoraApp.exe')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Trim unused runtime DLLs and QML modules to keep the bundle lean.
+          $removeFiles = @(
+            'imageformats/qpdf.dll',
+            'imageformats/qgif.dll',
+            'imageformats/qico.dll',
+            'imageformats/qsvg.dll',
+            'Qt6Pdf.dll',
+            'Qt6Widgets.dll',
+            'Qt6QuickEffects.dll',
+            'Qt6QuickDialogs2.dll',
+            'Qt6QuickDialogs2QuickImpl.dll',
+            'Qt6QuickDialogs2Utils.dll'
+          )
+          foreach ($rf in $removeFiles) {
+            $p = Join-Path $distDir $rf
+            if (Test-Path $p) { Remove-Item -Force $p }
+          }
+          foreach ($rd in @('styles', 'qml/QtQuick/Dialogs', 'qml/QtQuick/Effects')) {
+            $p = Join-Path $distDir $rd
+            if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+          }
+
+          # Sanity-check required bundle files and confirm bloat DLLs are absent.
+          foreach ($req in @('SonoraApp.exe', 'sonora-ffmpeg-helper.exe', 'Qt6Core.dll', 'platforms/qwindows.dll', 'sqldrivers/qsqlite.dll')) {
+            if (-not (Test-Path (Join-Path $distDir $req))) {
+              throw "Missing required bundle file: $req"
+            }
+          }
+          foreach ($bad in @('Qt6Pdf.dll', 'Qt6Widgets.dll')) {
+            if (Test-Path (Join-Path $distDir $bad)) {
+              throw "Unexpected bloat DLL in bundle: $bad"
+            }
+          }
+
+          $zipPath = Join-Path $PWD "dist/$pkgName.zip"
+          Compress-Archive -Path $distDir -DestinationPath $zipPath -CompressionLevel Optimal
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          "$hash  $pkgName.zip" | Out-File -FilePath (Join-Path $PWD 'dist/SHA256SUMS.txt') -Encoding ascii -NoNewline
+
+          "ZIP_PATH=$zipPath" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "PKG_NAME=$pkgName" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Output "Packaged $pkgName.zip ($((Get-Item $zipPath).Length) bytes)"
+          Write-Output "SHA256: $hash"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PKG_NAME }}
+          path: |
+            ${{ env.ZIP_PATH }}
+            dist/SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Sonora ${{ github.ref_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: |
+            ${{ env.ZIP_PATH }}
+            dist/SHA256SUMS.txt
+          body: |
+            ## Sonora ${{ github.ref_name }}
+
+            Fast, lightweight local music player built with C++20 and Qt 6.
+
+            ### Downloads
+            - **`${{ env.PKG_NAME }}.zip`** — Portable Windows x64 build (`SonoraApp.exe` + `sonora-ffmpeg-helper.exe`). Unzip and run `SonoraApp.exe`.
+            - **`SHA256SUMS.txt`** — SHA-256 verification checksum.
+
+            ### Highlights
+            - Built-in zero-dependency decoders (`dr_libs`) for **MP3, FLAC, and WAV**.
+            - Disposable on-demand `sonora-ffmpeg-helper.exe` for extended formats (M4A/AAC/WMA via Windows Media Foundation; OGG/OPUS if FFmpeg runtime is installed).
+            - Interactive waveform seekbar, parametric EQ, playlists, Track Details editor, system tray & global media keys.
+            - 8 real-time canvas visualizers + 3 portable `.qsb` 3D GPU shaders (`3D Tunnel`, `3D Liquid Orb`, `3D Terrain`).
+            - Hardware Acceleration / Software Rendering toggle.

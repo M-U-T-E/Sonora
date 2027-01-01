@@ -12,6 +12,7 @@ Adaptive ambient artwork UI, interactive waveform scrubbing, parametric EQ, and 
   <img alt="C++20" src="https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white" />
   <img alt="Qt 6" src="https://img.shields.io/badge/Qt-6.5%2B-41CD52?style=flat-square&logo=qt&logoColor=white" />
   <img alt="CMake" src="https://img.shields.io/badge/CMake-3.21%2B-064F8C?style=flat-square&logo=cmake&logoColor=white" />
+  <a href="https://github.com/M-U-T-E/Sonora/releases/latest"><img alt="Release" src="https://img.shields.io/badge/Release-v1.0.0-00b8d4?style=flat-square" /></a>
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-ff2a85?style=flat-square" />
 </p>
 
@@ -112,7 +113,7 @@ Sonora supports drop-in cross-platform **`.qsb`** fragment shaders (compiled fro
 
 ## TODO / Roadmap
 
-- [ ] **Release CI/CD automation** — Automated cross-platform builds (Windows, Linux, macOS), packaging, and tagged GitHub Releases via GitHub Actions.
+- [x] **Release CI/CD automation** — Automated Windows x64 builds, trimmed portable packaging, checksums, and tagged GitHub Releases via GitHub Actions.
 - [ ] **Lyrics support** — Possibly adding synced `.lrc` / embedded lyrics display in the player UI.
 
 ---
