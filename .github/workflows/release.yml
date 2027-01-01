@@ -131,13 +131,70 @@ jobs:
 
           $zipPath = Join-Path $PWD "dist/$pkgName.zip"
           Compress-Archive -Path $distDir -DestinationPath $zipPath -CompressionLevel Optimal
-          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
-          "$hash  $pkgName.zip" | Out-File -FilePath (Join-Path $PWD 'dist/SHA256SUMS.txt') -Encoding ascii -NoNewline
+          $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
 
+          "DIST_DIR=$distDir" | Out-File -FilePath $env:GITHUB_ENV -Append
           "ZIP_PATH=$zipPath" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ZIP_HASH=$zipHash" | Out-File -FilePath $env:GITHUB_ENV -Append
           "PKG_NAME=$pkgName" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "APP_VER=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
           Write-Output "Packaged $pkgName.zip ($((Get-Item $zipPath).Length) bytes)"
-          Write-Output "SHA256: $hash"
+          Write-Output "ZIP SHA256: $zipHash"
+
+      - name: Build NSIS Windows installer
+        shell: pwsh
+        run: |
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
+          if (-not $makensis -and (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+            $makensis = 'C:\Program Files (x86)\NSIS\makensis.exe'
+          }
+          if (-not $makensis) {
+            Write-Output 'NSIS not found; installing via Chocolatey...'
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "choco install nsis failed with exit code $LASTEXITCODE" }
+            $makensis = 'C:\Program Files (x86)\NSIS\makensis.exe'
+          }
+          if (-not (Test-Path $makensis)) {
+            throw "makensis.exe not found after installation check"
+          }
+          & $makensis /VERSION
+
+          $verClean = $env:APP_VER -replace '^v', ''
+          $verNumeric = if ($verClean -match '^(\d+)\.(\d+)\.(\d+)') {
+            "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
+          } else {
+            '1.0.0.0'
+          }
+
+          $setupName = "$($env:PKG_NAME)-setup.exe"
+          $setupPath = Join-Path $PWD "dist/$setupName"
+          $nsiScript = Join-Path $PWD 'packaging/windows/sonora.nsi'
+          $iconFile = Join-Path $PWD 'assets/sonora.ico'
+          $licenseFile = Join-Path $PWD 'LICENSE'
+
+          & $makensis `
+            "/DAPP_VERSION=$verClean" `
+            "/DVI_VERSION=$verNumeric" `
+            "/DDIST_DIR=$($env:DIST_DIR)" `
+            "/DOUT_FILE=$setupPath" `
+            "/DICON_FILE=$iconFile" `
+            "/DLICENSE_FILE=$licenseFile" `
+            $nsiScript
+          if ($LASTEXITCODE -ne 0) {
+            throw "makensis failed with exit code $LASTEXITCODE"
+          }
+          if (-not (Test-Path $setupPath)) {
+            throw "Expected installer not found at $setupPath"
+          }
+
+          $setupHash = (Get-FileHash -Path $setupPath -Algorithm SHA256).Hash.ToLower()
+          $sums = "$($env:ZIP_HASH)  $($env:PKG_NAME).zip`n$setupHash  $setupName`n"
+          $sums | Out-File -FilePath (Join-Path $PWD 'dist/SHA256SUMS.txt') -Encoding ascii -NoNewline
+
+          "SETUP_PATH=$setupPath" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "SETUP_NAME=$setupName" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Output "Built $setupName ($((Get-Item $setupPath).Length) bytes)"
+          Write-Output "SETUP SHA256: $setupHash"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -145,6 +202,7 @@ jobs:
           name: ${{ env.PKG_NAME }}
           path: |
             ${{ env.ZIP_PATH }}
+            ${{ env.SETUP_PATH }}
             dist/SHA256SUMS.txt
           retention-days: 14
 
@@ -158,6 +216,7 @@ jobs:
           prerelease: false
           files: |
             ${{ env.ZIP_PATH }}
+            ${{ env.SETUP_PATH }}
             dist/SHA256SUMS.txt
           body: |
             ## Sonora ${{ github.ref_name }}
@@ -165,8 +224,9 @@ jobs:
             Fast, lightweight local music player built with C++20 and Qt 6.
 
             ### Downloads
+            - **`${{ env.SETUP_NAME }}`** — Windows x64 installer (NSIS). Per-user install with Start Menu and optional Desktop shortcuts.
             - **`${{ env.PKG_NAME }}.zip`** — Portable Windows x64 build (`SonoraApp.exe` + `sonora-ffmpeg-helper.exe`). Unzip and run `SonoraApp.exe`.
-            - **`SHA256SUMS.txt`** — SHA-256 verification checksum.
+            - **`SHA256SUMS.txt`** — SHA-256 verification checksums for both downloads.
 
             ### Highlights
             - Built-in zero-dependency decoders (`dr_libs`) for **MP3, FLAC, and WAV**.
